@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const VERSION = '2.10.3';
+  const VERSION = '2.10.4';
   const $app = document.getElementById('app');
   // The planned days of the week: every routine day that isn't a short-week day (Full …) or Bonus. Set from the Routine tab on each render.
   let MAIN = ['Upper A', 'Upper B', 'Lower A', 'Lower B'];
@@ -377,7 +377,7 @@
         short.map(d => doneWk[d] ? dayButton(d, 'done', 'Done ' + fmtDay(doneWk[d]), '✓') : dayButton(d, 'c6', lastDoneOf(d) ? 'Last ' + fmtDate(lastDoneOf(d)) : '', '')).join('') + '</div>';
     }
     mb += '<div class="qlog"><button class="c3" data-a="swim"><small>Log</small><b>Swim</b></button><button class="c2" data-a="walk"><small>Log</small><b>Walk</b></button><button class="c5" data-a="run"><small>Log</small><b>Run</b></button></div>' +
-      '<div class="qlog"><button class="c6" data-a="away"><small>Build</small><b>Away session</b></button></div>';
+      '<div class="qlog"><button class="c3" data-a="debrief"><small>Weekly</small><b>Debrief</b></button><button class="c6" data-a="away"><small>Build</small><b>Away session</b></button></div>';
     html += frame('fm', 'Missions', 'MS', ('0' + n).slice(-2), mb);
     // Systems
     const lm = missionList()[0], w = latest('kg'), alerts = balanceAlerts();
