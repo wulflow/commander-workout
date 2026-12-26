@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const VERSION = '2.10.2';
+  const VERSION = '2.10.3';
   const $app = document.getElementById('app');
   // The planned days of the week: every routine day that isn't a short-week day (Full …) or Bonus. Set from the Routine tab on each render.
   let MAIN = ['Upper A', 'Upper B', 'Lower A', 'Lower B'];
@@ -190,7 +190,7 @@
       progress.push({ name: ex.name, kind: ex.kind, vol, last: ex.lastVol, cmp });
     });
     const work = sets.filter(s => !s.warm);
-    const vol = work.reduce((a, s) => a + s.reps * s.weight * (s.load || 0), 0);
+    const vol = work.reduce((a, s) => a + setVol(s.exercise, s.reps, s.weight, s.load, session.date), 0);
     const mins = Math.max(1, Math.round((Date.now() - new Date(session.started).getTime()) / 60000));
     const ids = [], recs = session.away ? [] : liveCommendations();
     session.exercises.forEach(ex => ex.sets.forEach(s => { if (s.done) ids.push(s.id); }));
@@ -203,7 +203,7 @@
       const fl = ms.filter(x => x.flag).map(x => x.n);
       if (fl.length) flags.push({ name: ex.name, sets: fl });
     });
-    return { day: session.day, date: session.date, away: session.away, sets: work.length, vol: Math.round(vol), mins, progress, muscles: Muscles.tally(sets), ids, recs, lines, flags, deleted: false };
+    return { day: session.day, date: session.date, away: session.away, sets: work.length, vol: Math.round(vol), mins, progress, muscles: Muscles.tally(bwSets(sets, session.date)), ids, recs, lines, flags, deleted: false };
   }
 
   function finishSession() {
@@ -405,6 +405,21 @@
     const all = base.filter(w => !pending.some(p => p.id === w.id && !p.deleted)).concat(pending.filter(w => !w.deleted));
     return all.filter(w => !del.has(w.id)).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   }
+  // Pull-ups and chin-ups lift the whole body, so their kg volume uses body weight (last weigh-in on or before that day) plus any added weight.
+  const BW_LIFT = /\b(pull|chin)[ -]?ups?\b/i, BW_NOT = /scapular|assisted|band/i;
+  const liftsBody = name => BW_LIFT.test(name || '') && !BW_NOT.test(name || '');
+  function bodyKgOn(date) {
+    const l = bodyList().filter(w => w.kg != null && w.kg !== '' && /^\d{4}-\d{2}-\d{2}$/.test(w.date || ''));
+    const w = l.filter(x => !date || x.date <= date).slice(-1)[0] || l[0];
+    return w ? Number(w.kg) || 0 : 0;
+  }
+  // Kg volume of one set: reps × weight × load factor; for pull-ups the weight includes body weight.
+  function setVol(name, reps, weight, load, date) {
+    if (liftsBody(name)) return (reps || 0) * (bodyKgOn(date) + (Number(weight) || 0)) * (load || 1);
+    return (reps || 0) * (weight || 0) * (load || 0);
+  }
+  // Sets for the body scan, with body weight added to pull-ups.
+  const bwSets = (sets, date) => sets.map(s => liftsBody(s.exercise) ? Object.assign({}, s, { weight: bodyKgOn(date) + (Number(s.weight) || 0), load: s.load || 1 }) : s);
   // Latest value of a field, and its change against the entry about 30 days earlier.
   function latest(key) {
     const list = bodyList().filter(w => w[key] != null && w[key] !== '');
@@ -688,7 +703,7 @@
   function missionStats(m) {
     const work = m.sets.filter(x => !x.wu);
     const mins = m.mins || (m.end && m.time && m.end > m.time ? toMin(m.end) - toMin(m.time) : 0);
-    return { sets: work.length, vol: Math.round(work.reduce((a, x) => a + x.r * x.w * (x.load || 0), 0)), mins };
+    return { sets: work.length, vol: Math.round(work.reduce((a, x) => a + setVol(x.ex, x.r, x.w, x.load, m.date), 0)), mins };
   }
   function missionSection() {
     const last = missionList()[0];
@@ -738,7 +753,7 @@
     const st = missionStats(m);
     const mins = m.mins || (m.end && m.end > m.time ? Math.round((toMin(m.end) - toMin(m.time))) : null);
     return { day: m.day || 'No day', date: m.date, away: m.away, sets: st.sets, vol: st.vol, mins: mins || null, progress, lines,
-      muscles: Muscles.tally(m.sets.map(x => ({ exercise: x.ex, reps: x.r, weight: x.w, load: x.load, warm: x.wu }))), ids: m.sets.map(x => x.id).filter(Boolean),
+      muscles: Muscles.tally(bwSets(m.sets.map(x => ({ exercise: x.ex, reps: x.r, weight: x.w, load: x.load, warm: x.wu })), m.date)), ids: m.sets.map(x => x.id).filter(Boolean),
       total: m.sets.length, recs: missionCommendations(m), flags, deleted: false, fromLog: true };
   }
   const toMin = t => { const p = String(t).split(':'); return Number(p[0]) * 60 + Number(p[1] || 0); };
@@ -995,7 +1010,7 @@
     html += '<section><h2 class="sec c5">Integrity warnings</h2>' + (flags.length ? flags.map(f => '<div class="exl"><b>' + esc(f.ex) + '</b><span>' + fmtDay(f.date) + '</span></div>').join('') : '<p class="muted" style="margin:4px">None this week.</p>') + '</section>';
     const notes = ms.flatMap(m => m.sets.filter(x => x.note).map(x => ({ ex: x.ex, note: x.note, date: m.date })));
     if (notes.length) html += '<section><h2 class="sec c2">Notes</h2>' + notes.map(x => '<div class="exl"><b>' + esc(x.ex) + '</b><span>' + fmtDay(x.date) + ' · ' + esc(x.note) + '</span></div>').join('') + '</section>';
-    const mus = Muscles.tally(ms.flatMap(m => m.sets.map(x => ({ exercise: x.ex, reps: x.r, weight: x.w, load: x.load, warm: x.wu }))));
+    const mus = Muscles.tally(ms.flatMap(m => bwSets(m.sets.map(x => ({ exercise: x.ex, reps: x.r, weight: x.w, load: x.load, warm: x.wu })), m.date)));
     const rows = Object.entries(mus).sort((a, b) => b[1].score - a[1].score), max = Math.max(1, ...rows.map(x => x[1].score));
     if (rows.length) {
       const light = rows.slice(-2).map(([k]) => (Muscles.NAMES[k] || k).toLowerCase());
