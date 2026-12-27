@@ -106,11 +106,33 @@
   }
 
   // Returns {kind, target, sets:[{reps, weight, dur, dist, incline}], reason, last, lastVol, warn}
+  // The weight step you use yourself on this exercise: the most common gap between neighbouring weights in its recent history
+  // (the smaller one on a tie). Dumbbells keep their ladder. Null when there is nothing to learn from yet.
+  function learnedStep(name, data, info) {
+    if (!info || info.equipment === 'Dumbbell') return null;
+    const ws = [...new Set((data.history[name] || []).flatMap(s => s.sets.filter(x => !x.wu && x.w > 0).map(x => Math.round(x.w * 100) / 100)))].sort((a, b) => a - b);
+    const count = {};
+    for (let i = 1; i < ws.length; i++) { const d = Math.round((ws[i] - ws[i - 1]) * 100) / 100; if (d >= 0.5 && d <= 10) count[d] = (count[d] || 0) + 1; }
+    const ds = Object.keys(count).map(Number).sort((a, b) => count[b] - count[a] || a - b);
+    return ds.length ? ds[0] : null;
+  }
+  // The exercise info with your own step in place of the sheet's, when one can be learned.
+  function withStep(name, data) {
+    const info = data.exercises[name] || {}, st = learnedStep(name, data, info);
+    return st == null ? info : Object.assign({}, info, { inc: st });
+  }
+
   function planExercise(name, day, data, routineRow, today) {
-    const settings = data.settings, info = data.exercises[name] || {};
+    const settings = data.settings, info = withStep(name, data);
     const kind = kindOf(info);
     const sess = pickSession(data.history[name], day);
-    const working = sess ? sess.sets.filter(s => !s.wu) : [];
+    let working = sess ? sess.sets.filter(s => !s.wu) : [];
+    // A lighter first set with 2+ reps left before heavier sets is a feeler set: it comes back as a warm-up, and only the sets after it count.
+    let feel = null;
+    if (kind === 'weighted' && working.length >= 2 && working[0].rl != null && working[0].rl >= 2 && working[0].w < Math.max(...working.slice(1).map(s => s.w))) {
+      feel = working[0]; working = working.slice(1);
+    }
+    const feeler = feel ? [{ reps: feel.r, weight: feel.w, dur: 0, dist: 0, incline: 0, warm: true }] : [];
     const r = routineRow || {};
     const n = r.sets || Math.max(working.length, 3);
     const target = r.target || null;
@@ -127,7 +149,7 @@
 
     let reps = fit(working.map(s => s.r), n);
     let weights = fit(working.map(s => s.w), n);
-    const out = () => reps.map((x, i) => ({ reps: x, weight: weights[i], dur: 0, dist: 0, incline: 0 }));
+    const out = () => feeler.concat(reps.map((x, i) => ({ reps: x, weight: weights[i], dur: 0, dist: 0, incline: 0 })));
     // Days since this exercise was last done anywhere (away sessions count as done).
     const latest = (data.history[name] || []).find(s => s.sets.some(x => !x.wu));
     const gap = today && latest ? daysBetween(latest.date, today) : 0;
@@ -142,13 +164,13 @@
     const hitAll = target && reps.every(x => x >= target);
 
     if (kind === 'weighted' && hitAll && !flagged) {
-      const max = Math.max(...weights);
-      let i = weights.findIndex(w => w < max);
-      let msg;
-      if (i < 0) { i = 0; weights[0] = nextWeight(weights[0], info, settings, data); msg = 'set 1 moves up to ' + weights[0] + ' kg'; }
-      else { weights[i] = max; msg = 'set ' + (i + 1) + ' moves up to ' + max + ' kg'; }
+      // Every set moves up one step and keeps your pattern (heavier top set, lighter back-off sets).
+      const before = weights.slice();
+      weights = weights.map(w => (w > 0 ? nextWeight(w, info, settings, data) : w));
       reps = reps.map(() => target);
-      return Object.assign(base, { sets: out(), reason: 'All sets hit ' + target + ': ' + msg });
+      const up = weights.map((w, i) => Math.round((w - before[i]) * 100) / 100).filter(d => d > 0);
+      const step = up.length && up.every(d => d === up[0]) ? '+' + up[0] + ' kg on every set' : 'every set one step up';
+      return Object.assign(base, { sets: out(), reason: 'All sets hit ' + target + ': ' + step });
     }
 
     const rls = working.map(s => s.rl).filter(x => x != null);
@@ -170,6 +192,6 @@
     return Object.assign(base, { sets: out(), reason });
   }
 
-  root.Plan = { planExercise, nextWeight, prevWeight, ladder, stepFor, kindOf, summary, volume, compare, daysBetween, isAway };
+  root.Plan = { planExercise, learnedStep, withStep, nextWeight, prevWeight, ladder, stepFor, kindOf, summary, volume, compare, daysBetween, isAway };
   if (typeof module !== 'undefined') module.exports = root.Plan;
 })(typeof window !== 'undefined' ? window : globalThis);

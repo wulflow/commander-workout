@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const VERSION = '2.10.4';
+  const VERSION = '2.11';
   const $app = document.getElementById('app');
   // The planned days of the week: every routine day that isn't a short-week day (Full …) or Bonus. Set from the Routine tab on each render.
   let MAIN = ['Upper A', 'Upper B', 'Lower A', 'Lower B'];
@@ -100,12 +100,16 @@
   const groupOf = day => day.split(' ')[0];
   const isShort = day => groupOf(day) === 'Full';
   const isBonus = day => groupOf(day) === 'Bonus';
+  // An alternative day ends in "(Alt)", like "Legs (Alt)": it counts as its base day ("Legs") for the week and the rotation.
+  const isAlt = day => /\s*\(alt\)\s*$/i.test(day || '');
+  const baseDay = day => String(day || '').replace(/\s*\(alt\)\s*$/i, '');
+  const isMainDay = day => MAIN.includes(baseDay(day));
   function weekStart(date) { const d = date ? parseD(date) : new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return today(d); }
   function workouts() { return (data.sessions || []).filter(s => s.day !== 'Swim' && s.day !== 'Walk' && s.day !== 'Run'); }
 
   function weekStats() {
     const ws = weekStart(), byWeek = {};
-    workouts().forEach(s => { const k = weekStart(s.date); const w = byWeek[k] || (byWeek[k] = { n: 0, main: new Set(), list: [], k }); w.n++; w.list.push(s); if (MAIN.includes(s.day)) w.main.add(s.day); });
+    workouts().forEach(s => { const k = weekStart(s.date); const w = byWeek[k] || (byWeek[k] = { n: 0, main: new Set(), list: [], k }); w.n++; w.list.push(s); if (isMainDay(s.day)) w.main.add(baseDay(s.day)); });
     const full = w => !!w && isFullWeek(w.k, w.list);
     const cur = byWeek[ws] || { n: 0, main: new Set() };
     let streak = 0; const d = parseD(ws);
@@ -124,11 +128,11 @@
   }
 
   function nextUp() {
-    const ws = weekStart(), done = new Set(workouts().filter(s => s.date >= ws).map(s => s.day));
+    const ws = weekStart(), done = new Set(workouts().filter(s => s.date >= ws).map(s => baseDay(s.day)));
     const main = routineDays().filter(d => MAIN.includes(d) && !done.has(d));
     if (main.length) {
-      const last = workouts().find(s => MAIN.includes(s.day));
-      const lastGroup = last ? groupOf(last.day) : '';
+      const last = workouts().find(s => isMainDay(s.day));
+      const lastGroup = last ? groupOf(baseDay(last.day)) : '';
       return main.find(d => groupOf(d) !== lastGroup) || main[0];
     }
     return routineDays().find(d => isBonus(d) && !done.has(d)) || '';
@@ -138,17 +142,28 @@
     const m = Muscles.musclesFor(name);
     return m.primary.includes('lowerback') || m.secondary.includes('lowerback') || /deadlift|squat|split|leg press|good morning|hip thrust|row/i.test(name);
   }
+  // Moves that can set off shoulder impingement: pressing overhead or on a bench, raises, upright rows, dips, flys and pullovers. Rear delt flys are left out.
+  function needsShoulderFlag(name) {
+    const n = name || '';
+    if (/reverse|rear delt|face pull/i.test(n)) return false;
+    return /shoulder press|overhead press|military|arnold|pike push|lateral raise|front raise|y raise|upright row|chest press|bench press|incline.*press|jm press|\bdips?\b|\bfly\b|crossover|pec deck|pullover/i.test(n);
+  }
+  // Which warning a set can carry: lower back, shoulder, both, or none.
+  function flagZone(name) {
+    const z = [needsBackFlag(name) ? 'Lower back' : '', needsShoulderFlag(name) ? 'Shoulder' : ''].filter(Boolean);
+    return z.length ? z.join(' · ') : '';
+  }
 
   function buildExercise(name, day, row, opts) {
     opts = opts || {};
-    const info = data.exercises[name] || {};
+    const info = Plan.withStep(name, data);
     const p = Plan.planExercise(name, day, data, row, today());
     const ex = { name, kind: p.kind, load: info.load != null && info.load !== 0 ? info.load : (row && row.load) || (p.kind === 'weighted' ? 1 : 0),
       step: Plan.stepFor(info, data.settings), reason: p.reason, last: p.last, lastVol: p.lastVol, warn: p.warn,
       target: p.target, ss: (row && row.superset) || '', from: opts.from || null, sets: [] };
     p.sets.forEach(t => {
       if (opts.dbMax && info.equipment === 'Dumbbell' && t.weight > opts.dbMax) t.weight = opts.dbMax;
-      ex.sets.push(newSet(ex, t, false));
+      ex.sets.push(newSet(ex, t, !!t.warm));
     });
     return ex;
   }
@@ -258,7 +273,7 @@
   // Rank for a week: a solid pip per planned day (Upper/Lower A/B), a hollow pip per other mission,
   // no empty slots (canon shows only what is earned), and the admiral's bar when a bonus mission tops a full week. Cardio days sit below as bars.
   function rankHtml(list, cardio, full) {
-    const solid = list.filter(s => MAIN.includes(s.day)).length;
+    const solid = list.filter(s => isMainDay(s.day)).length;
     const bonus = full && list.some(s => isBonus(s.day));
     const hollow = list.length - solid - (bonus ? list.filter(s => isBonus(s.day)).length : 0);
     const p = Array(solid).fill('gold').concat(Array(hollow).fill('half'));
@@ -267,7 +282,7 @@
   }
   // Rank from a week's pips: a solid pip is a full step, a hollow pip a half step. A bonus on a full week flies the admiral's bar.
   function rankOf(list, full) {
-    const solid = list.filter(s => MAIN.includes(s.day)).length, hollow = list.length - solid;
+    const solid = list.filter(s => isMainDay(s.day)).length, hollow = list.length - solid;
     if (full && list.some(s => isBonus(s.day))) return 'Admiral';
     const p = Math.min(4, solid + hollow * 0.5);
     return p >= 4 ? 'Captain' : p >= 3 ? 'Commander' : p >= 2.5 ? 'Lt Commander' : p >= 2 ? 'Lieutenant' : p >= 1.5 ? 'Lieutenant jg' : p >= 0.5 ? 'Ensign' : 'Cadet';
@@ -294,7 +309,7 @@
   }
 
   function render() {
-    if (data && data.routine && data.routine.length) { const d = routineDays().filter(x => !isShort(x) && !isBonus(x)); if (d.length) MAIN = d; }
+    if (data && data.routine && data.routine.length) { const d = routineDays().filter(x => !isShort(x) && !isBonus(x) && !isAlt(x)); if (d.length) MAIN = d; }
     if (view === 'settings') renderSettings();
     else if (view === 'session' && session) renderSession();
     else if (view === 'report') renderReport(store.get('lastReport', null));
@@ -331,7 +346,7 @@
     }
     const st = weekStats(), ws = st.ws, days = routineDays(), next = nextUp();
     const doneWk = {};
-    (data.sessions || []).forEach(s => { if (s.date >= ws && (!doneWk[s.day] || s.date > doneWk[s.day])) doneWk[s.day] = s.date; });
+    (data.sessions || []).forEach(s => { [s.day, baseDay(s.day)].forEach(k => { if (s.date >= ws && (!doneWk[k] || s.date > doneWk[k])) doneWk[k] = s.date; }); });
     const n = st.cur.n, fullNow = MAIN.every(d => st.cur.main.has(d));
     const wk = weekLists(ws), fullNow2 = isFullWeek(ws, wk.list), sy = syncState();
     const surname = ((data.settings && data.settings.name) || '').trim().split(/\s+/).pop();
@@ -357,7 +372,7 @@
       '<div class="srow two"><div><span class="k">Week streak</span><span class="n" style="color:var(--c1)">' + st.streak + '</span></div><div><span class="k">Full weeks</span><span class="n" style="color:var(--c4)">' + st.fullWeeks + '</span></div></div>',
       '', '<button class="cap sync ' + sy.c + '" id="syncdot" data-a="syncnow" aria-label="Sync now"></button>');
     // Missions
-    const main = days.filter(d => !isShort(d) && !isBonus(d)), bonus = days.filter(isBonus), short = days.filter(isShort);
+    const main = days.filter(d => !isShort(d) && !isBonus(d) && !isAlt(d)), bonus = days.filter(isBonus), short = days.filter(isShort), alts = days.filter(isAlt);
     const ab = d => d.split(' ').map(w => w[0]).join('').toUpperCase();
     let mb = '<div class="strip">' + main.map((d, i) => {
       const ld = lastDoneOf(d), cls = doneWk[d] ? 'done' : d === next ? 'nx' : ['c7', 'c4', 'c6', 'c2'][i % 4];
@@ -369,7 +384,8 @@
       : next ? '<button class="gl" data-a="engage" data-day="' + esc(next) + '"><b>Engage</b><span>' + esc(next) + ' · ' + data.routine.filter(r => r.day === next).length + ' ex · ~' + estMinutes(next) + ' min</span></button>'
       : '<button class="gl" data-a="away"><b>Engage</b><span>Build a session</span></button>';
     const side = (bonus.length ? '<button class="sb1" data-a="start" data-day="' + esc(bonus[0]) + '"' + (doneWk[bonus[0]] ? ' style="background:var(--panel2);color:var(--muted)"' : '') + '>' + (doneWk[bonus[0]] ? '✓ ' : '') + 'Bonus</button>' : '') +
-      (short.length ? '<button class="sb2' + (shortOpen ? ' on' : '') + '" data-a="shortweek">Reduced</button>' : '');
+      (short.length ? '<button class="sb2' + (shortOpen ? ' on' : '') + '" data-a="shortweek">Reduced</button>' : '') +
+      alts.map(d => { const dn = doneWk[baseDay(d)]; return '<button class="sb2" data-a="start" data-day="' + esc(d) + '"' + (dn ? ' style="background:var(--panel2);color:var(--muted)"' : '') + '>' + (dn ? '✓ ' : '') + esc(baseDay(d)) + ' Alt</button>'; }).join('');
     mb += '<div class="big">' + (side ? '<div class="side">' + side + '</div>' : '') + engage + '</div>';
     if (short.length && shortOpen) {
       const sd = short.filter(d => doneWk[d]);
@@ -995,7 +1011,7 @@
     const ms = missionList().filter(m => weekStart(m.date) === wk), prev = missionList().filter(m => weekStart(m.date) === today(before));
     const vol = list => list.reduce((a, m) => a + missionStats(m).vol, 0), v = vol(ms), pv = vol(prev);
     const mins = ms.reduce((a, m) => a + missionStats(m).mins, 0);
-    const mainDone = new Set(ms.map(m => m.day).filter(d => MAIN.includes(d))), missing = MAIN.filter(d => !mainDone.has(d));
+    const mainDone = new Set(ms.map(m => baseDay(m.day)).filter(d => MAIN.includes(d))), missing = MAIN.filter(d => !mainDone.has(d));
     const isFull = isFullWeek(wk, workouts().filter(s => weekStart(s.date) === wk));
     const n = ms.length;
     let html = header('Weekly debrief', 'home', '') + '<main><p class="logcode">Debrief ' + logCode(wk).slice(4) + ' · ' + fmtDate(wk) + ' to ' + fmtDate(today(end)) + '</p>';
@@ -1036,13 +1052,13 @@
   // Before that (older names), any four missions that are not bonus days count.
   function cutoverWeek() {
     if (cutoverWeek.d === data) return cutoverWeek.v;
-    const first = (data.sessions || []).filter(s => MAIN.includes(s.day)).map(s => s.date).sort()[0];
+    const first = (data.sessions || []).filter(s => isMainDay(s.day)).map(s => s.date).sort()[0];
     cutoverWeek.d = data; cutoverWeek.v = first ? weekStart(first) : '9999';
     return cutoverWeek.v;
   }
   function isFullWeek(k, list) {
     if (!list || !list.length) return false;
-    if (k >= cutoverWeek()) return MAIN.every(d => list.some(s => s.day === d));
+    if (k >= cutoverWeek()) return MAIN.every(d => list.some(s => baseDay(s.day) === d));
     return list.filter(s => !isBonus(s.day || '') && !/^(Swim|Walk|Run)$/.test(s.day)).length >= 4;
   }
   function weeksMap() {
@@ -1525,10 +1541,10 @@
 
   function askRepsLeft(ei, si) {
     const ex = session.exercises[ei], s = ex.sets[si];
-    const showFlag = needsBackFlag(ex.name);
+    const zone = flagZone(ex.name), showFlag = !!zone;
     const bg = sheet('<h3>Reps left?</h3><p>How many more reps could you have done with good form?</p><div class="rl-grid">' +
       [0, 1, 2, 3, 4].map(n => '<button data-rl="' + n + '">' + (n === 4 ? '4+' : n) + '</button>').join('') + '</div>' +
-      (showFlag ? '<button class="sia' + (s.flag ? ' on' : '') + '" id="sia"><div class="haz"></div><div class="siabody"><b>Structural integrity warning</b><span>Lower back · weight holds next session</span></div><span class="tog"></span></button>' : '') +
+      (showFlag ? '<button class="sia' + (s.flag ? ' on' : '') + '" id="sia"><div class="haz"></div><div class="siabody"><b>Structural integrity warning</b><span>' + esc(zone) + ' · weight holds next session</span></div><span class="tog"></span></button>' : '') +
       '<input class="field" id="snote" placeholder="Note for next time (optional)" value="' + esc(s.note || '') + '" style="margin-top:10px">' +
       '<div class="row" style="justify-content:center"><button class="ghost" data-rl="skip">Skip</button></div>');
     if (showFlag) bg.querySelector('#sia').addEventListener('click', () => { s.flag = !s.flag; bg.querySelector('#sia').classList.toggle('on', s.flag); if (s.flag) Sound.alert(); });
