@@ -18,6 +18,10 @@
         Object.assign(altLegs('Pallof Press', 3, 15, 1, '12 to 15'), { Order: 6 }),
         Object.assign(altLegs('Leg Press', 3, 15, 1, '12 to 15'), { Order: 7 })
       ] }
+    ] },
+    { id: '2026-12-three-sets', ops: [
+      // Rep ranges stay as in the TG Coaching plan; every exercise gets 3 sets instead of 2.
+      { op: 'update', sheet: 'Routine', where: [['Exercise', '!=', ''], ['Sets', '=', '2']], set: { Sets: 3 } }
     ] }
   ];
 })(typeof window !== 'undefined' ? window : globalThis);
