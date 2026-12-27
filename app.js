@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const VERSION = '2.11.1';
+  const VERSION = '2.11.2';
   const $app = document.getElementById('app');
   // The planned days of the week: every routine day that isn't a short-week day (Full …) or Bonus. Set from the Routine tab on each render.
   let MAIN = ['Upper A', 'Upper B', 'Lower A', 'Lower B'];
@@ -386,8 +386,21 @@
     // Missions
     const main = days.filter(d => !isShort(d) && !isBonus(d) && !isAlt(d)), bonus = days.filter(isBonus), short = days.filter(isShort), alts = days.filter(isAlt);
     const ab = d => d.split(' ').map(w => w[0]).join('').toUpperCase();
+    // Days done this week under their exact name (a day and its (Alt) are told apart here).
+    const doneExact = {};
+    (data.sessions || []).forEach(s => { if (s.date >= ws && (!doneExact[s.day] || s.date > doneExact[s.day])) doneExact[s.day] = s.date; });
     let mb = '<div class="strip">' + main.map((d, i) => {
       const ld = lastDoneOf(d), cls = doneWk[d] ? 'done' : d === next ? 'nx' : ['c7', 'c4', 'c6', 'c2'][i % 4];
+      const alt = alts.find(a => baseDay(a) === d);
+      if (alt) {
+        // A day with an alternative is one tile cut in two: L1 is the usual day, L2 the alternative.
+        const half = (day, label) => {
+          const dn = doneExact[day], ldh = lastDoneOf(day);
+          const sub = dn ? '✓ ' + fmtDay(dn).split(' ')[0] : doneWk[d] ? '' : d === next ? 'Next' : ldh ? fmtDate(ldh).split(' ')[0] : 'new';
+          return '<button class="' + cls + '" data-a="start" data-day="' + esc(day) + '" aria-label="' + esc(day) + '"><small>' + esc(sub || '\u00a0') + '</small>' + esc(label) + '</button>';
+        };
+        return '<span class="splitd">' + half(d, ab(d) + '1') + half(alt, ab(d) + '2') + '</span>';
+      }
       const sub = doneWk[d] ? '✓ ' + fmtDay(doneWk[d]).split(' ')[0] : d === next ? 'Next' : ld ? fmtDate(ld) : 'new';
       return '<button class="' + cls + '" data-a="start" data-day="' + esc(d) + '" aria-label="' + esc(d) + '"><small>' + esc(sub) + '</small>' + esc(ab(d)) + '</button>';
     }).join('') + '<span class="end"></span></div>';
@@ -396,8 +409,7 @@
       : next ? '<button class="gl" data-a="engage" data-day="' + esc(next) + '"><b>Engage</b><span>' + esc(next) + ' · ' + data.routine.filter(r => r.day === next).length + ' ex · ~' + estMinutes(next) + ' min</span></button>'
       : '<button class="gl" data-a="away"><b>Engage</b><span>Build a session</span></button>';
     const side = (bonus.length ? '<button class="sb1" data-a="start" data-day="' + esc(bonus[0]) + '"' + (doneWk[bonus[0]] ? ' style="background:var(--panel2);color:var(--muted)"' : '') + '>' + (doneWk[bonus[0]] ? '✓ ' : '') + 'Bonus</button>' : '') +
-      (short.length ? '<button class="sb2' + (shortOpen ? ' on' : '') + '" data-a="shortweek">Reduced</button>' : '') +
-      alts.map(d => { const dn = doneWk[baseDay(d)]; return '<button class="sb2" data-a="start" data-day="' + esc(d) + '"' + (dn ? ' style="background:var(--panel2);color:var(--muted)"' : '') + '>' + (dn ? '✓ ' : '') + esc(baseDay(d)) + ' Alt</button>'; }).join('');
+      (short.length ? '<button class="sb2' + (shortOpen ? ' on' : '') + '" data-a="shortweek">Reduced</button>' : '');
     mb += '<div class="big">' + (side ? '<div class="side">' + side + '</div>' : '') + engage + '</div>';
     if (short.length && shortOpen) {
       const sd = short.filter(d => doneWk[d]);

@@ -453,6 +453,11 @@ header.hs .elbow{height:70px}
 html,body{overscroll-behavior-y:none}
 .foot{position:sticky;left:auto;right:auto;bottom:0;margin:0 -10px 0 0;padding-right:10px}
 body:has(.foot){padding-bottom:0}
+/* v2.11.2 a day with an (Alt) is one strip tile cut in two (L1 | L2) */
+.lf .strip>.splitd{flex:1;display:flex;gap:2px;min-width:0}
+.lf .strip .splitd>button{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;align-items:center;color:#000;font-weight:700;text-transform:uppercase;font-size:14px;letter-spacing:.03em;line-height:1.05}
+.lf .strip .splitd>button small{font-size:9px;letter-spacing:.06em;opacity:.75;white-space:nowrap}
+.lf .strip>.splitd:first-child>button:first-child{border-radius:22px 0 0 22px}
 </style>
 </head>
 <body>
