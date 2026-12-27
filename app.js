@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const VERSION = '2.11.3';
+  const VERSION = '2.12';
   const $app = document.getElementById('app');
   // The planned days of the week: every routine day that isn't a short-week day (Full …) or Bonus. Set from the Routine tab on each render.
   let MAIN = ['Upper A', 'Upper B', 'Lower A', 'Lower B'];
@@ -44,7 +44,7 @@
   // ---------- Sync ----------
   // Sends the sheet changes in migrations.js that the script has not confirmed yet. An older script ignores them.
   async function migrate() {
-    const done = store.get('migDone', []), todo = (window.MIGRATIONS || []).filter(m => !done.includes(m.id));
+    const done = store.get('migDone', []), todo = (window.MIGRATIONS || []).concat(store.get('planOps', [])).filter(m => !done.includes(m.id));
     if (!todo.length || !cfg.url || !navigator.onLine) return;
     const res = await fetch(cfg.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: cfg.token, migrations: todo }) });
     const j = await res.json();
@@ -89,7 +89,7 @@
 
   async function sync(opts) {
     if (syncing) return; syncing = true; lastError = '';
-    try { await upload(); if (opts && opts.download && !session) await download(); }
+    try { await upload(); await migrate(); if (opts && opts.download && !session) await download(); }
     catch (e) { lastError = e.message || String(e); }
     syncing = false; if (!document.querySelector('.sheet-bg')) render(); else updatePill();
   }
@@ -1586,6 +1586,7 @@
     const bg = sheet('<h3>' + esc(ex.name) + '</h3>' + historyButton(ex.name) +
       (alts.length ? '<p>Machine out of order? Pick a stand-in. It is logged as its own exercise.</p>' + alts.map(a => '<button class="swap" data-alt="' + esc(a.name) + '"><b>' + esc(a.name) + '</b><span>' + esc(a.muscle) + ' · ' + esc(a.needs.join(', ').toLowerCase()) + (a.isNew ? '' : ' · ' + esc(a.line)) + (a.spine ? ' · <i class="spinemark">⚠ back load</i>' : '') + '</span><span class="tagx' + (a.isNew ? ' newx' : '') + '">' + (a.isNew ? 'new · ' : '') + (canSwap ? 'use' : 'add') + '</span></button>').join('') : '') +
       '<div class="list" style="margin-top:8px"><button data-m="settings">Machine settings</button>' + (ei > 0 ? '<button data-m="up">Move up</button>' : '') + (ei < session.exercises.length - 1 ? '<button data-m="down">Move down</button>' : '') +
+      planButtons(ex) +
       '<button data-m="removeset">Remove last set</button><button class="danger" data-m="remove">Remove from this mission</button></div>');
     bg.querySelectorAll('[data-alt]').forEach(b => b.addEventListener('click', () => {
       adopt(b.dataset.alt);
@@ -1598,12 +1599,72 @@
     bg.querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', () => {
       const m = b.dataset.m, list = session.exercises;
       if (m === 'settings') { closeSheet(); settingsSheet(ex.name); return; }
+      if (m === 'planadd') { planAdd(ex); closeSheet(); render(); return; }
+      if (m === 'planswap') { planReplace(ex.from, ex); closeSheet(); render(); return; }
+      if (m === 'planremove') { planRemove(ex.name); closeSheet(); render(); return; }
+      if (m === 'planpick') {
+        closeSheet();
+        pickExercise('Instead of ' + ex.name + ' in the plan', n => {
+          adopt(n);
+          const row = data.routine.find(r => r.day === session.day && r.exercise === ex.name) || { sets: ex.sets.length, target: ex.target };
+          const nx = buildExercise(n, session.day, Object.assign({}, row, { exercise: n, weight: 0, superset: ex.ss }), { from: ex.name });
+          if (!ex.sets.some(x => x.done)) session.exercises[ei] = nx; else session.exercises.splice(ei + 1, 0, nx);
+          planReplace(ex.name, nx); save(); render();
+        }, { skip: session.exercises.map(x => x.name) });
+        return;
+      }
       if (m === 'up') [list[ei - 1], list[ei]] = [list[ei], list[ei - 1]];
       if (m === 'down') [list[ei + 1], list[ei]] = [list[ei], list[ei + 1]];
       if (m === 'removeset') { const s = ex.sets.pop(); if (s && s.done) queueSet(s, true); }
       if (m === 'remove') { ex.sets.filter(s => s.done).forEach(s => queueSet(s, true)); list.splice(ei, 1); }
       save(); closeSheet(); render();
     }));
+  }
+
+  // ---------- Changing the plan from a mission ----------
+  // A change goes into data.routine at once and is queued as a one-time sheet change, sent with the next sync.
+  const planDay = () => session && !session.away && routineDays().includes(session.day) ? session.day : null;
+  const inPlan = name => !!planDay() && data.routine.some(r => r.day === session.day && r.exercise === name);
+  function planButtons(ex) {
+    const d = planDay(); if (!d) return '';
+    if (inPlan(ex.name)) return '<button data-m="planpick">Replace in plan…</button><button class="danger" data-m="planremove">Remove from plan</button>';
+    return (ex.from && inPlan(ex.from) ? '<button data-m="planswap">Replace ' + esc(ex.from) + ' in plan</button>' : '') +
+      '<button data-m="planadd">Add to plan (' + esc(d) + ')</button>';
+  }
+  function queuePlan(ops, msg) {
+    const q = store.get('planOps', []);
+    q.push({ id: 'plan-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7), ops });
+    store.set('planOps', q); saveData(); toast(msg); sync({ download: false });
+  }
+  // The plan order for the day follows this mission's order; plan exercises that are not in the mission keep their place after them.
+  function orderOps() {
+    const d = session.day, rows = data.routine.filter(r => r.day === d);
+    const names = session.exercises.map(x => x.name).filter(n => rows.some(r => r.exercise === n));
+    rows.filter(r => !names.includes(r.exercise)).sort((a, b) => a.order - b.order).forEach(r => names.push(r.exercise));
+    const ops = [];
+    names.forEach((n, i) => { const r = rows.find(x => x.exercise === n); if (r.order !== i + 1) { r.order = i + 1; ops.push({ op: 'update', sheet: 'Routine', where: [['Day', '=', d], ['Exercise', '=', n]], set: { Order: i + 1 } }); } });
+    return ops;
+  }
+  function planAdd(ex) {
+    const d = session.day, sets = ex.sets.filter(x => !x.warm).length || 3;
+    data.routine.push({ day: d, order: 999, exercise: ex.name, sets, target: ex.target || 12, reps: 0, weight: 0, load: ex.load || 0, dur: 0, dist: 0, superset: ex.ss || '' });
+    const add = { op: 'append', sheet: 'Routine', unless: [['Day', '=', d], ['Exercise', '=', ex.name]], rows: [{ Day: d, Order: 999, Exercise: ex.name, Sets: sets,
+      'Rep target': ex.target || 12, 'Load factor': ex.load || 0, 'Rep range': ex.target ? '' : '8 to 12', 'Reps (last)': '', 'Weight kg (last)': '',
+      'Duration s (last)': 0, 'Distance m (last)': 0, Superset: ex.ss || '' }] };
+    queuePlan([add].concat(orderOps()), 'Added to ' + d);
+  }
+  function planReplace(oldName, ex) {
+    const d = session.day, r = data.routine.find(x => x.day === d && x.exercise === oldName); if (!r) return;
+    r.exercise = ex.name; r.load = ex.load || 0; r.reps = 0; r.weight = 0;
+    if (ex.from === oldName) ex.from = null;
+    queuePlan([{ op: 'update', sheet: 'Routine', where: [['Day', '=', d], ['Exercise', '=', oldName]], set: { Exercise: ex.name, 'Load factor': ex.load || 0, 'Reps (last)': '', 'Weight kg (last)': '' } }].concat(orderOps()),
+      ex.name + ' replaces ' + oldName);
+  }
+  // Removing empties the row's Day and Exercise, so the script skips it; nothing is deleted from the sheet.
+  function planRemove(name) {
+    const d = session.day;
+    data.routine = data.routine.filter(x => !(x.day === d && x.exercise === name));
+    queuePlan([{ op: 'update', sheet: 'Routine', where: [['Day', '=', d], ['Exercise', '=', name]], set: { Day: '', Exercise: '' } }], name + ' removed from ' + d);
   }
 
   function settingsSheet(name) {
