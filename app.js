@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const VERSION = '2.11';
+  const VERSION = '2.11.1';
   const $app = document.getElementById('app');
   // The planned days of the week: every routine day that isn't a short-week day (Full …) or Bonus. Set from the Routine tab on each render.
   let MAIN = ['Upper A', 'Upper B', 'Lower A', 'Lower B'];
@@ -42,8 +42,20 @@
   }
 
   // ---------- Sync ----------
+  // Sends the sheet changes in migrations.js that the script has not confirmed yet. An older script ignores them.
+  async function migrate() {
+    const done = store.get('migDone', []), todo = (window.MIGRATIONS || []).filter(m => !done.includes(m.id));
+    if (!todo.length || !cfg.url || !navigator.onLine) return;
+    const res = await fetch(cfg.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: cfg.token, migrations: todo }) });
+    const j = await res.json();
+    if (!j.ok) throw new Error(j.error || 'The sheet said no');
+    if ((j.migrationErrors || []).length) throw new Error('Sheet update failed: ' + j.migrationErrors[0]);
+    if (j.migrated) store.set('migDone', done.concat(j.migrated.filter(id => !done.includes(id))));
+  }
+
   async function download() {
     if (!cfg.url || !cfg.token) throw new Error('Add the script link and password in Setup');
+    await migrate();
     const res = await fetch(cfg.url + (cfg.url.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(cfg.token));
     const j = await res.json();
     if (!j.ok) throw new Error(j.error || 'The sheet said no');
