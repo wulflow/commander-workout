@@ -22,6 +22,11 @@
     { id: '2026-12-three-sets', ops: [
       // Rep ranges stay as in the TG Coaching plan; every exercise gets 3 sets instead of 2.
       { op: 'update', sheet: 'Routine', where: [['Exercise', '!=', ''], ['Sets', '=', '2']], set: { Sets: 3 } }
+    ] },
+    { id: '2026-12-28-weighted-dip', ops: [
+      // Dips on 28 Dec were body weight dips with added weight, logged as Tricep Dip Machine at 86 kg in total.
+      { op: 'append', sheet: 'Exercises', unless: [['Exercise', '=', 'Weighted Dip']], rows: [{ Exercise: 'Weighted Dip', Type: 'Weighted', 'Load factor': 1, Equipment: 'Plates (total)', 'Increment (kg)': 2.5, Settings: '', 'Rest (s)': '' }] },
+      { op: 'update', sheet: 'Log', where: [['Exercise', '=', 'Tricep Dip Machine'], ['Date', '=', '2026-12-28']], set: { Exercise: 'Weighted Dip', 'Weight (kg)': 9.3 } }
     ] }
   ];
 })(typeof window !== 'undefined' ? window : globalThis);

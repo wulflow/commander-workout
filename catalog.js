@@ -19,7 +19,7 @@
     ['Cable Face Pull', C, W, 1], ['Seated Row Machine', M, W, 1], ['Chest Supported Row Machine', M, W, 1], ['Assisted Pull Up', 'Assisted machine', W, 1],
     ['Hammerstrength Iso Row', H, W, 2], ['Hammerstrength High Row', H, W, 2], ['Hammerstrength Low Row', H, W, 2],
     ['Dumbbell Row', D, W, 1], ['Chest Supported Dumbbell Row', D, W, 2], ['Dumbbell Pullover', D, W, 1], ['Kettlebell Row', K, W, 1],
-    ['Pull Up', B, BW, 1], ['Chin Up', B, BW, 1], ['Neutral Grip Pull Up', B, BW, 1], ['Inverted Row', B, BW, 1], ['Scapular Pull Up', B, BW, 1],
+    ['Pull Up', B, BW, 1], ['Weighted Pull Up', S, W, 1], ['Weighted Chin Up', S, W, 1], ['Chin Up', B, BW, 1], ['Neutral Grip Pull Up', B, BW, 1], ['Inverted Row', B, BW, 1], ['Scapular Pull Up', B, BW, 1],
     ['Band Row', B, BW, 1], ['Band Pull Apart', B, BW, 1], ['Band Lat Pulldown', B, BW, 1],
     // Shoulders
     ['Cable Lateral Raise', C, W, 1], ['Behind the Back Cable Lateral Raise', C, W, 1], ['Cable Y Raise', C, W, 1], ['Cable Front Raise', C, W, 1],
@@ -38,7 +38,7 @@
     ['Cable Tricep Pushdown', C, W, 1], ['Cable Rope Tricep Extension', C, W, 1], ['Cable Rope Overhead Triceps Extension', C, W, 1],
     ['Cable Underhand Tricep Pushdown', C, W, 1], ['Single Arm Cable Tricep Pushdown', C, W, 1], ['Cable Tricep Kickback', C, W, 1],
     ['Tricep Dip Machine', M, W, 1], ['Tricep Extension Machine', M, W, 1], ['Dumbbell Skullcrusher', D, W, 2], ['Dumbbell Tricep Extension', D, W, 1],
-    ['Dumbbell Kickbacks', D, W, 2], ['EZ-Bar Skullcrusher', S, W, 1], ['Smith Machine Close-Grip Bench Press', S, W, 1], ['Bench Dip', B, BW, 1], ['Band Tricep Pushdown', B, BW, 1],
+    ['Dumbbell Kickbacks', D, W, 2], ['EZ-Bar Skullcrusher', S, W, 1], ['Smith Machine Close-Grip Bench Press', S, W, 1], ['Bench Dip', B, BW, 1], ['Dip', B, BW, 1], ['Weighted Dip', S, W, 1], ['Band Tricep Pushdown', B, BW, 1],
     // Legs: quads and glutes
     ['Leg Press', M, W, 1], ['Single Leg Leg Press', M, W, 1], ['Leg Extension', M, W, 1], ['Single Leg Leg Extension', M, W, 1], ['Hack Squat Machine', M, W, 1, true],
     ['Pendulum Squat Machine', M, W, 1, true], ['Smith Machine Split Squat', S, W, 1], ['Smith Machine Squat', S, W, 1, true],

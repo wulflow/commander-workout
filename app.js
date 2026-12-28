@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const VERSION = '2.12';
+  const VERSION = '2.13';
   const $app = document.getElementById('app');
   // The planned days of the week: every routine day that isn't a short-week day (Full …) or Bonus. Set from the Routine tab on each render.
   let MAIN = ['Upper A', 'Upper B', 'Lower A', 'Lower B'];
@@ -182,7 +182,8 @@
 
   function newSet(ex, t, warm) {
     return { id: uid(), exercise: ex.name, warm, done: false, rl: null, flag: false, reps: t.reps || 0, weight: t.weight || 0,
-      dur: t.dur || 0, dist: t.dist || 0, incline: t.incline || 0, load: ex.load };
+      dur: t.dur || 0, dist: t.dist || 0, incline: t.incline || 0, load: ex.load,
+      plan: { reps: t.reps || 0, weight: t.weight || 0, dur: t.dur || 0 } };   // what was planned, kept when you change the set
   }
 
   function startSession(day, opts) {
@@ -445,8 +446,8 @@
     const all = base.filter(w => !pending.some(p => p.id === w.id && !p.deleted)).concat(pending.filter(w => !w.deleted));
     return all.filter(w => !del.has(w.id)).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
   }
-  // Pull-ups and chin-ups lift the whole body, so their kg volume uses body weight (last weigh-in on or before that day) plus any added weight.
-  const BW_LIFT = /\b(pull|chin)[ -]?ups?\b/i, BW_NOT = /scapular|assisted|band/i;
+  // Pull-ups, chin-ups and dips lift the whole body, so their kg volume uses body weight (last weigh-in on or before that day) plus any added weight.
+  const BW_LIFT = /\b(pull|chin)[ -]?ups?\b|\bdips?\b/i, BW_NOT = /scapular|assisted|band|bench|machine|ring/i;
   const liftsBody = name => BW_LIFT.test(name || '') && !BW_NOT.test(name || '');
   function bodyKgOn(date) {
     const l = bodyList().filter(w => w.kg != null && w.kg !== '' && /^\d{4}-\d{2}-\d{2}$/.test(w.date || ''));
@@ -1327,22 +1328,29 @@
 
   function volumeBox(ex) {
     if (ex.kind === 'cardio') return '';
-    const conv = s => ({ r: s.reps, w: s.weight, d: s.dur, wu: s.warm });
-    const planned = Plan.volume(ex.sets.map(conv), ex.kind, ex.load);
-    const doneSets = ex.sets.filter(s => s.done && !s.warm), allSets = ex.sets.filter(s => !s.warm);
-    const done = Plan.volume(ex.sets.filter(s => s.done).map(conv), ex.kind, ex.load);
     const unit = ex.kind === 'weighted' ? ' kg' : ex.kind === 'timed' ? ' s' : ' reps';
-    const last = ex.lastVol, finished = doneSets.length === allSets.length && allSets.length > 0;
+    // Volume of one set: kg for weighted (body weight added for pull-ups and dips), else reps or seconds.
+    const sv = (x, useplan) => {
+      const v = useplan && x.plan ? x.plan : x;
+      if (ex.kind === 'weighted') return setVol(ex.name, v.reps, v.weight, ex.load, session.date);
+      return ex.kind === 'timed' ? (v.dur || 0) : (v.reps || 0);
+    };
+    const work = ex.sets.filter(x => !x.warm), doneSets = work.filter(x => x.done);
+    const per = work.map(x => sv(x, true)), planned = per.reduce((a, v) => a + v, 0);
+    const done = doneSets.reduce((a, x) => a + sv(x, false), 0);
+    const last = ex.lastVol, finished = doneSets.length === work.length && work.length > 0;
     const top = Math.max(planned, last || 0, done) || 1;
-    const pct = v => Math.min(100, Math.round(v / top * 100));
+    const pct = v => Math.min(100, Math.round(v / top * 1000) / 10);
     const badge = c => !c ? '' : c.dir === 'up' ? '<span class="badge up">▲ +' + c.pct + '%</span>' : c.dir === 'down' ? '<span class="badge down">▼ ' + c.pct + '%</span>' : '<span class="badge same">= Same</span>';
-    let label, val, b;
-    if (!doneSets.length) { label = 'Planned'; val = planned; b = badge(Plan.compare(planned, last)); }
-    else if (!finished) { label = 'Done'; val = done; b = '<span class="badge same">' + doneSets.length + ' of ' + allSets.length + ' sets</span>'; }
-    else { label = 'Done'; val = done; b = badge(Plan.compare(done, last)); }
-    return '<div class="vol"><div class="t">' + label + '<b>' + fmtN(val) + unit + '</b>' + b + '</div><div class="meter"><span class="plan" style="width:' + pct(planned) + '%"></span>' +
-      '<span class="done" style="width:' + pct(done) + '%"></span>' + (last ? '<span class="mark" style="left:' + pct(last) + '%"></span>' : '') + '</div>' +
-      '<div class="k"><span>' + (last ? 'Last time ' + fmtN(last) + unit : 'No earlier session') + '</span><span>' + (doneSets.length && !finished ? 'Planned ' + fmtN(planned) : '') + '</span></div></div>';
+    const b = !doneSets.length ? badge(Plan.compare(planned, last)) : finished ? badge(Plan.compare(done, last)) : '<span class="badge same">' + doneSets.length + ' of ' + work.length + ' sets</span>';
+    // A small line where each planned set ends: blue = still to do, light = done at or above plan, red = done below plan.
+    let acc = 0;
+    const ticks = work.map((x, i) => { acc += per[i]; const col = !x.done ? 'var(--c4)' : sv(x, false) >= per[i] ? 'var(--c2)' : 'var(--c5)';
+      return '<span class="stick" style="left:' + pct(acc) + '%;background:' + col + '"></span>'; }).join('');
+    return '<div class="vol"><div class="t">Planned<b>' + fmtN(planned) + unit + '</b>' + (doneSets.length ? '<span class="dn">Done <b>' + fmtN(done) + unit + '</b></span>' : '') + b + '</div>' +
+      '<div class="meter"><span class="plan" style="width:' + pct(planned) + '%"></span><span class="done" style="width:' + pct(done) + '%"></span>' + ticks +
+      (last ? '<span class="mark" style="left:' + pct(last) + '%"></span>' : '') + '</div>' +
+      '<div class="k"><span>' + (last ? 'Last time ' + fmtN(last) + unit : 'No earlier session') + '</span><span>' + work.length + ' sets planned</span></div></div>';
   }
 
   function lastNote(name) {
@@ -1375,6 +1383,10 @@
     else if (ex.kind === 'cardio') h += stepper('dur', Math.round(s.dur / 60), 'min', 1, ei, si) + stepper('dist', s.dist, 'm', 50, ei, si) + stepper('incline', s.incline, '%', 0.5, ei, si);
     else { if (ex.kind === 'weighted') h += stepper('weight', s.weight, 'kg', ex.step, ei, si); h += stepper('reps', s.reps, 'reps', 1, ei, si); }
     h += '<button class="check" data-a="check" data-e="' + ei + '" data-s="' + si + '">✓' + (s.done && s.rl != null ? '<small>' + (s.rl >= 4 ? '4+' : s.rl) + ' left</small>' : '') + (s.done && s.flag ? '<small class="fl">⚠</small>' : '') + '</button></div>';
+    // The plan for this set, when you changed it.
+    const pl = s.plan;
+    if (pl && (ex.kind === 'weighted' || ex.kind === 'bodyweight') && (pl.reps !== s.reps || (ex.kind === 'weighted' && pl.weight !== s.weight)))
+      h += '<div class="planned">Plan ' + (ex.kind === 'weighted' ? fmtN(pl.weight) + ' kg × ' : '') + pl.reps + ' reps</div>';
     return h;
   }
   const cols = ex => ex.kind === 'weighted' ? '<div class="cols"><span>kg</span><span>reps</span></div>' : ex.kind === 'bodyweight' ? '<div class="cols"><span>reps</span></div>' : '';
@@ -1556,10 +1568,9 @@
     const ex = session.exercises[ei], s = ex.sets[si];
     s.done = true; s.time = s.time || nowTime(); s.setNo = si + 1;
     queueSet(s); Sound.done();
-    // Rest only between sets of this exercise (or rounds of its superset); none after the last one.
-    const group = ex.ss ? session.exercises.filter(o => o.ss === ex.ss) : [ex];
-    const moreHere = group.some(x => x.sets.some(y => !y.done));
-    if (!s.warm) { if (moreHere && !inGroupRoundOpen(ei, si)) startRest(ei); else clearRest(); }
+    // Rest after every working set, also before the next exercise; none mid superset round and none after the mission's last set.
+    const moreLeft = session.exercises.some(x => x.sets.some(y => !y.done));
+    if (!s.warm) { if (moreLeft && !inGroupRoundOpen(ei, si)) startRest(ei); else clearRest(); }
     render();
   }
 
@@ -1601,7 +1612,13 @@
       if (m === 'settings') { closeSheet(); settingsSheet(ex.name); return; }
       if (m === 'planadd') { planAdd(ex); closeSheet(); render(); return; }
       if (m === 'planswap') { planReplace(ex.from, ex); closeSheet(); render(); return; }
-      if (m === 'planremove') { planRemove(ex.name); closeSheet(); render(); return; }
+      if (m === 'planremove') {
+        // Out of the plan and out of this mission. Sets you already did stay in your log.
+        planRemove(ex.name); list.splice(ei, 1);
+        if (ex.sets.some(x => x.done)) toast('Your done sets stay in the log');
+        save(); closeSheet(); render(); return;
+      }
+      if (m === 'planorder') { queuePlan(orderOps(), 'Order saved to ' + session.day); closeSheet(); render(); return; }
       if (m === 'planpick') {
         closeSheet();
         pickExercise('Instead of ' + ex.name + ' in the plan', n => {
@@ -1627,9 +1644,10 @@
   const inPlan = name => !!planDay() && data.routine.some(r => r.day === session.day && r.exercise === name);
   function planButtons(ex) {
     const d = planDay(); if (!d) return '';
-    if (inPlan(ex.name)) return '<button data-m="planpick">Replace in plan…</button><button class="danger" data-m="planremove">Remove from plan</button>';
+    const orderBtn = orderOps(true).length ? '<button data-m="planorder">Keep this order in plan</button>' : '';
+    if (inPlan(ex.name)) return orderBtn + '<button data-m="planpick">Replace in plan…</button><button class="danger" data-m="planremove">Remove from plan and mission</button>';
     return (ex.from && inPlan(ex.from) ? '<button data-m="planswap">Replace ' + esc(ex.from) + ' in plan</button>' : '') +
-      '<button data-m="planadd">Add to plan (' + esc(d) + ')</button>';
+      '<button data-m="planadd">Add to plan (' + esc(d) + ')</button>' + orderBtn;
   }
   function queuePlan(ops, msg) {
     const q = store.get('planOps', []);
@@ -1637,12 +1655,13 @@
     store.set('planOps', q); saveData(); toast(msg); sync({ download: false });
   }
   // The plan order for the day follows this mission's order; plan exercises that are not in the mission keep their place after them.
-  function orderOps() {
+  // dry: only work out whether the order differs, change nothing.
+  function orderOps(dry) {
     const d = session.day, rows = data.routine.filter(r => r.day === d);
     const names = session.exercises.map(x => x.name).filter(n => rows.some(r => r.exercise === n));
     rows.filter(r => !names.includes(r.exercise)).sort((a, b) => a.order - b.order).forEach(r => names.push(r.exercise));
     const ops = [];
-    names.forEach((n, i) => { const r = rows.find(x => x.exercise === n); if (r.order !== i + 1) { r.order = i + 1; ops.push({ op: 'update', sheet: 'Routine', where: [['Day', '=', d], ['Exercise', '=', n]], set: { Order: i + 1 } }); } });
+    names.forEach((n, i) => { const r = rows.find(x => x.exercise === n); if (r.order !== i + 1) { if (!dry) r.order = i + 1; ops.push({ op: 'update', sheet: 'Routine', where: [['Day', '=', d], ['Exercise', '=', n]], set: { Order: i + 1 } }); } });
     return ops;
   }
   function planAdd(ex) {
