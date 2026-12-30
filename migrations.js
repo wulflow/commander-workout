@@ -29,4 +29,10 @@
       { op: 'update', sheet: 'Log', where: [['Exercise', '=', 'Tricep Dip Machine'], ['Date', '=', '2026-12-28']], set: { Exercise: 'Weighted Dip', 'Weight (kg)': 9.3 } }
     ] }
   ];
+  // Logged sets to take out of the Log tab once, by Set ID (sent like a set you delete in the app).
+  root.SET_REMOVALS = [
+    // 30 Dec: Cable Straight Arm Pulldown was ticked twice; the three quick ticks at 08:38 go, the sets from 08:41 to 08:45 stay.
+    { id: '2026-12-30-straight-arm-twice', exercise: 'Cable Straight Arm Pulldown', date: '2026-12-30', day: 'Back / Rear Delts',
+      sets: ['2a11c30a-bf0f-41db-a097-471e276410de', '8303872b-b3e1-41af-8819-090b5749ecb9', '4ebc51eb-3a10-493e-a57f-729113345e54'] }
+  ];
 })(typeof window !== 'undefined' ? window : globalThis);

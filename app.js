@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const VERSION = '2.13.1';
+  const VERSION = '2.13.2';
   const $app = document.getElementById('app');
   // The planned days of the week: every routine day that isn't a short-week day (Full …) or Bonus. Set from the Routine tab on each render.
   let MAIN = ['Upper A', 'Upper B', 'Lower A', 'Lower B'];
@@ -42,6 +42,19 @@
   }
 
   // ---------- Sync ----------
+  // Queues the one-time set removals in migrations.js as deletions, and drops those sets from what the app shows.
+  function removeListedSets() {
+    if (!data) return;   // nothing loaded yet: wait for the first download
+    const done = store.get('migDone', []);
+    (window.SET_REMOVALS || []).filter(r => !done.includes(r.id)).forEach(r => {
+      r.sets.forEach(id => { queue[id] = { id, date: r.date, day: r.day, exercise: r.exercise, deleted: true, _v: 1 }; });
+      (data.missions || []).forEach(m => { m.sets = m.sets.filter(x => !r.sets.includes(x.id)); });
+      Object.values(data.history || {}).forEach(list => list.forEach(h => { h.sets = h.sets.filter(x => !r.sets.includes(x.id)); }));
+      store.set('migDone', store.get('migDone', []).concat(r.id));
+    });
+    save(); saveData();
+  }
+
   // Sends the sheet changes in migrations.js that the script has not confirmed yet. An older script ignores them.
   async function migrate() {
     const done = store.get('migDone', []), todo = (window.MIGRATIONS || []).concat(store.get('planOps', [])).filter(m => !done.includes(m.id));
@@ -89,7 +102,7 @@
 
   async function sync(opts) {
     if (syncing) return; syncing = true; lastError = '';
-    try { await upload(); await migrate(); if (opts && opts.download && !session) await download(); }
+    try { removeListedSets(); await upload(); await migrate(); if (opts && opts.download && !session) await download(); }
     catch (e) { lastError = e.message || String(e); }
     syncing = false; if (!document.querySelector('.sheet-bg')) render(); else updatePill();
   }
