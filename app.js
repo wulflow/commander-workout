@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const VERSION = '2.13.2';
+  const VERSION = '2.13.3';
   const $app = document.getElementById('app');
   // The planned days of the week: every routine day that isn't a short-week day (Full …) or Bonus. Set from the Routine tab on each render.
   let MAIN = ['Upper A', 'Upper B', 'Lower A', 'Lower B'];
@@ -281,7 +281,8 @@
   // sub: a line under the title that stays with it when the page scrolls.
   function header(title, back, right, sub) {
     return '<header' + (sub ? ' class="hs"' : '') + '>' + (back ? '<button class="elbow eb" data-a="' + back + '" aria-label="Back"><span>‹</span></button>' : '<div class="elbow"></div>') + '<div class="topbar">' +
-      '<h1>' + esc(title) + '</h1>' + (right || '') + '</div>' + (sub ? '<p class="greet hsub">' + sub + '</p>' : '') + '</header>';
+      // With a back arrow, the title goes back too, so you don't have to hit the small arrow.
+      '<h1' + (back ? ' class="tback" data-a="' + back + '"' : '') + '>' + esc(title) + '</h1>' + (right || '') + '</div>' + (sub ? '<p class="greet hsub">' + sub + '</p>' : '') + '</header>';
   }
   function syncPill() {
     const waiting = Object.keys(queue).length + Object.keys(bqueue).length;
