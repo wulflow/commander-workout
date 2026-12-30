@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const VERSION = '2.13';
+  const VERSION = '2.13.1';
   const $app = document.getElementById('app');
   // The planned days of the week: every routine day that isn't a short-week day (Full …) or Bonus. Set from the Routine tab on each render.
   let MAIN = ['Upper A', 'Upper B', 'Lower A', 'Lower B'];
@@ -245,13 +245,16 @@
         sets: done.map((s, i) => ({ n: i + 1, r: s.reps, w: s.weight, rl: s.rl, wu: s.warm, d: s.dur, m: s.dist, inc: s.incline, flag: s.flag, note: s.note || '', id: s.id })) });
       if (list.length > 3) list.length = 3;
     });
-    (data.sessions || (data.sessions = [])).unshift({ date: session.date, day: session.day });
+    const ss = data.sessions || (data.sessions = []);
+    if (!ss.some(x => x.date === session.date && x.day === session.day)) ss.unshift({ date: session.date, day: session.day });
     const mset = [];
     session.exercises.filter(ex => ex.kind !== 'cardio').forEach(ex => ex.sets.filter(s => s.done).forEach((s, i) =>
       mset.push({ ex: ex.name, n: i + 1, r: s.reps, w: s.weight, load: ex.load, wu: !!s.warm, d: s.dur || 0, flag: !!s.flag, note: s.note || '',
         rec: !!s.rec, pw: s.pw, pr: s.pr, id: s.id })));
-    if (mset.length) (data.missions || (data.missions = [])).unshift({ date: session.date, day: session.day, time: nowTime(), end: nowTime(),
-      mins: report.mins, away: !!session.away, sets: mset });
+    // A second go at the same day on the same date joins the first mission, as the sheet does.
+    const ms = data.missions || (data.missions = []), same = ms.find(x => x.date === session.date && x.day === session.day);
+    if (mset.length && same) { same.sets = same.sets.concat(mset); same.end = nowTime(); same.mins = (same.mins || 0) + (report.mins || 0); }
+    else if (mset.length) ms.unshift({ date: session.date, day: session.day, time: nowTime(), end: nowTime(), mins: report.mins, away: !!session.away, sets: mset });
     session.exercises.filter(ex => ex.kind === 'cardio').forEach(ex => ex.sets.filter(s => s.done).forEach(s => {
       (data.cardio || (data.cardio = [])).unshift({ date: session.date, time: s.time, day: session.day, exercise: ex.name, reps: s.reps, dur: s.dur, dist: s.dist, inc: s.incline, id: s.id });
     }));
@@ -2022,8 +2025,9 @@
     else if (a === 'addex') addExerciseSheet();
     else if (a === 'finish') {
       const any = session.exercises.some(x => x.sets.some(y => y.done));
+      const open = session.exercises.reduce((a, x) => a + x.sets.filter(y => !y.done && !y.warm).length, 0);
       if (!any) confirmSheet('No sets logged. Abort this mission?', () => { clearRest(); session = null; save(); view = 'home'; render(); }, 'Leave');
-      else finishSession();
+      else confirmSheet(open ? open + (open === 1 ? ' set is' : ' sets are') + ' still open. Complete the mission anyway?' : 'Complete the mission?', finishSession, 'Complete');
     }
     else if (a === 'savecfg') {
       cfg.url = document.getElementById('url').value.trim(); cfg.token = document.getElementById('token').value.trim(); store.set('cfg', cfg);
