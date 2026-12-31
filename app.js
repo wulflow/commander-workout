@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const VERSION = '2.13.3';
+  const VERSION = '2.14';
   const $app = document.getElementById('app');
   // The planned days of the week: every routine day that isn't a short-week day (Full …) or Bonus. Set from the Routine tab on each render.
   let MAIN = ['Upper A', 'Upper B', 'Lower A', 'Lower B'];
@@ -271,6 +271,7 @@
     session.exercises.filter(ex => ex.kind === 'cardio').forEach(ex => ex.sets.filter(s => s.done).forEach(s => {
       (data.cardio || (data.cardio = [])).unshift({ date: session.date, time: s.time, day: session.day, exercise: ex.name, reps: s.reps, dur: s.dur, dist: s.dist, inc: s.incline, id: s.id });
     }));
+    if (!session.away) { report.recs = (report.recs || []).concat(derivedCommendations()[session.date + '|' + session.day] || []); store.set('lastReport', report); }
     saveData();
     clearRest();
     session = null; save(); view = 'report'; render(); window.scrollTo(0, 0);
@@ -302,10 +303,12 @@
   function pipsHtml(p) { return '<span class="pips">' + p.map(x => '<i class="' + x + '"></i>').join('') + '</span>'; }
   // Rank for a week: a solid pip per planned day (Upper/Lower A/B), a hollow pip per other mission,
   // no empty slots (canon shows only what is earned), and the admiral's bar when a bonus mission tops a full week. Cardio days sit below as bars.
+  // A bonus mission: a Bonus day, or any mission more than one per planned day, in a full week.
+  const weekBonus = (list, full) => !!full && (list.some(s => isBonus(s.day)) || list.length > MAIN.length);
   function rankHtml(list, cardio, full) {
-    const solid = list.filter(s => isMainDay(s.day)).length;
-    const bonus = full && list.some(s => isBonus(s.day));
-    const hollow = list.length - solid - (bonus ? list.filter(s => isBonus(s.day)).length : 0);
+    const bonus = weekBonus(list, full);
+    const solid = bonus ? MAIN.length : list.filter(s => isMainDay(s.day)).length;
+    const hollow = bonus ? 0 : list.length - solid;
     const p = Array(solid).fill('gold').concat(Array(hollow).fill('half'));
     return '<span class="rank"><span class="pips' + (bonus ? ' adm' : '') + '">' + p.map(x => '<i class="' + x + '"></i>').join('') + '</span>' +
       '</span>';
@@ -313,7 +316,7 @@
   // Rank from a week's pips: a solid pip is a full step, a hollow pip a half step. A bonus on a full week flies the admiral's bar.
   function rankOf(list, full) {
     const solid = list.filter(s => isMainDay(s.day)).length, hollow = list.length - solid;
-    if (full && list.some(s => isBonus(s.day))) return 'Admiral';
+    if (weekBonus(list, full)) return 'Admiral';
     const p = Math.min(4, solid + hollow * 0.5);
     return p >= 4 ? 'Captain' : p >= 3 ? 'Commander' : p >= 2.5 ? 'Lt Commander' : p >= 2 ? 'Lieutenant' : p >= 1.5 ? 'Lieutenant jg' : p >= 0.5 ? 'Ensign' : 'Cadet';
   }
@@ -843,12 +846,75 @@
     return out;
   }
   function missionCommendations(m) {
-    return m.sets.filter(x => x.rec).map(x => ({ name: x.ex, w: x.w, r: x.r, pw: x.pw, pr: x.pr }));
+    return m.sets.filter(x => x.rec).map(x => ({ name: x.ex, w: x.w, r: x.r, pw: x.pw, pr: x.pr }))
+      .concat(derivedCommendations()[m.date + '|' + m.day] || []);
+  }
+  // Commendations worked out in the app from your missions (the last 10 weeks), oldest first:
+  // reps records on body weight moves, time records on timed moves, a mission's kg volume above every earlier one of that day,
+  // week streak and full week milestones, and the admiral's bar.
+  const STREAK_MILESTONES = [4, 8, 12, 26, 52, 104], FULL_MILESTONES = [1, 5, 10, 25, 50, 100];
+  function derivedCommendations() {
+    const ms = missionList().slice().reverse();
+    const ck = ms.map(m => m.date + m.day + m.sets.length).join(',') + '|' + workouts().length;
+    if (derivedCommendations.k === ck) return derivedCommendations.v;
+    const out = {}, bestR = {}, bestD = {}, bestV = {};
+    const add = (key, c) => (out[key] || (out[key] = [])).push(c);
+    ms.forEach(m => {
+      if (m.away) return;
+      const key = m.date + '|' + m.day, by = {};
+      m.sets.filter(x => !x.wu).forEach(x => (by[x.ex] || (by[x.ex] = [])).push(x));
+      Object.keys(by).forEach(name => {
+        const k = kindFor(name), sets = by[name];
+        if (k === 'cardio') return;
+        if (k === 'timed') {
+          const top = Math.max(...sets.map(x => x.d || 0)); if (!top) return;
+          if (bestD[name] != null && top > bestD[name]) add(key, { type: 'time', name, d: top, pd: bestD[name] });
+          bestD[name] = Math.max(bestD[name] || 0, top); return;
+        }
+        if (k !== 'bodyweight' && sets.some(x => x.w > 0)) return;   // weighted records come from the sheet
+        const top = Math.max(...sets.map(x => x.r || 0)); if (!top) return;
+        if (bestR[name] != null && top > bestR[name]) add(key, { type: 'reps', name, r: top, pr: bestR[name] });
+        bestR[name] = Math.max(bestR[name] || 0, top);
+      });
+      const v = missionStats(m).vol, b = baseDay(m.day);
+      if (v > 0) { if (bestV[b] != null && v > bestV[b]) add(key, { type: 'vol', name: b, vol: v, pvol: bestV[b] }); bestV[b] = Math.max(bestV[b] || 0, v); }
+    });
+    // Weeks in order, missions in date order: when a week gets its 2nd mission the streak grows, when it turns full the full weeks count grows.
+    const byWeek = {};
+    workouts().slice().sort((a, b) => a.date.localeCompare(b.date)).forEach(s => (byWeek[weekStart(s.date)] || (byWeek[weekStart(s.date)] = [])).push(s));
+    let streak = 0, prevWeek = null, fulls = 0;
+    Object.keys(byWeek).sort().forEach(k => {
+      const list = byWeek[k], seen = [];
+      const prev = new Date(parseD(k).getTime()); prev.setDate(prev.getDate() - 7);
+      const chained = prevWeek === today(prev);
+      let wasFull = false, wasBonus = false;
+      list.forEach((s, i) => {
+        seen.push(s);
+        const key = s.date + '|' + s.day;
+        if (i === 1) { streak = chained ? streak + 1 : 1; if (STREAK_MILESTONES.includes(streak)) add(key, { type: 'streak', n: streak }); }
+        const full = isFullWeek(k, seen);
+        if (full && !wasFull) { wasFull = true; fulls++; if (FULL_MILESTONES.includes(fulls)) add(key, { type: 'full', n: fulls }); }
+        if (weekBonus(seen, full) && !wasBonus) { wasBonus = true; add(key, { type: 'admiral' }); }
+      });
+      prevWeek = list.length >= 2 ? k : null;
+      if (list.length < 2) streak = 0;
+    });
+    derivedCommendations.k = ck; derivedCommendations.v = out;
+    return out;
   }
   const kgs = w => String(Math.round(w * 100) / 100);
   function commendHtml(list, withDate) {
-    return list.map(c => '<div class="best"><b>' + esc(c.name) + '</b><span>' + kgs(c.w) + ' kg</span><small>' + (withDate && c.date ? fmtDay(c.date) + ' · ' : '') + c.r + ' reps · ' +
-      (c.w > c.pw ? 'up from ' + kgs(c.pw) + ' kg' : 'up from ' + c.pr + ' reps') + '</small></div>').join('');
+    return list.map(c => {
+      const when = withDate && c.date ? fmtDay(c.date) + ' · ' : '';
+      const row = (title, val, sub) => '<div class="best"><b>' + title + '</b><span>' + val + '</span><small>' + when + sub + '</small></div>';
+      if (c.type === 'reps') return row(esc(c.name), c.r + ' reps', 'most reps in a set · up from ' + c.pr);
+      if (c.type === 'time') return row(esc(c.name), c.d + ' s', 'longest set · up from ' + c.pd + ' s');
+      if (c.type === 'vol') return row('Volume record · ' + esc(c.name), fmtN(c.vol) + ' kg', 'most kg in one mission · up from ' + fmtN(c.pvol) + ' kg');
+      if (c.type === 'streak') return row('Week streak', c.n + ' weeks', c.n + ' weeks in a row with 2+ missions');
+      if (c.type === 'full') return row('Full weeks', c.n, c.n === 1 ? 'your first full week' : c.n + ' full weeks done');
+      if (c.type === 'admiral') return row('Admiral', '★', 'bonus mission on top of a full week');
+      return row(esc(c.name), kgs(c.w) + ' kg', c.r + ' reps · ' + (c.w > c.pw ? 'up from ' + kgs(c.pw) + ' kg' : 'up from ' + c.pr + ' reps'));
+    }).join('');
   }
 
   // ---------- Exercise history ----------
