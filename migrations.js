@@ -31,7 +31,8 @@
     ,
     { id: '2026-12-31-longer-rests', ops: ['Chest Press Machine', 'Narrow Grip Lat Pulldown', 'Chest Supported Wide Grip Row Machine', 'Shoulder Press Machine']
       // 2 minutes rest on the heavy compound moves, so sets 2 and 3 keep up with set 1.
-      .map(ex => ({ op: 'update', sheet: 'Exercises', where: [['Exercise', '=', ex]], set: { 'Rest (s)': 120 } })) }
+      .map(ex => ({ op: 'update', sheet: 'Exercises', where: [['Exercise', '=', ex]], set: { 'Rest (s)': 120 } })) },
+    { id: '2026-12-31-preacher-rest', ops: [{ op: 'update', sheet: 'Exercises', where: [['Exercise', '=', 'Preacher Curl Machine']], set: { 'Rest (s)': 90 } }] }
   ];
   // Logged sets to take out of the Log tab once, by Set ID (sent like a set you delete in the app).
   root.SET_REMOVALS = [
