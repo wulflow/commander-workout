@@ -1,6 +1,6 @@
 (function () {
   'use strict';
-  const VERSION = '2.14';
+  const VERSION = '2.14.1';
   const $app = document.getElementById('app');
   // The planned days of the week: every routine day that isn't a short-week day (Full …) or Bonus. Set from the Routine tab on each render.
   let MAIN = ['Upper A', 'Upper B', 'Lower A', 'Lower B'];

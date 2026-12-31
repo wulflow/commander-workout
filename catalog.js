@@ -1,6 +1,6 @@
 // Built-in exercise catalogue: common gym exercises beyond your own history.
 // Cable, machines, dumbbells, kettlebells, bands, bodyweight and the Smith machine.
-// No heavy barbell work (curls and EZ-bar moves only) and no CrossFit-style moves.
+// Barbell work: bench presses (weight = bar + plates), curls and EZ-bar moves. No CrossFit-style moves.
 // Fields: name, equipment (as on the Settings tab), type, load factor, spine (loads the lower back).
 (function (root) {
   const C = 'Cable', M = 'Machine', D = 'Dumbbell', K = 'Kettlebell', B = 'Bodyweight', S = 'Plates (total)', H = 'Plates (per side)', T = 'Timed';
@@ -11,7 +11,7 @@
     ['Single Arm Cable Chest Press', C, W, 1], ['Chest Press Machine', M, W, 1], ['Incline Chest Press Machine', M, W, 1], ['Pec Deck Fly', M, W, 1],
     ['Hammerstrength Chest Press', H, W, 2], ['Hammerstrength Incline Chest Press', H, W, 2], ['Dumbbell Bench Press', D, W, 2],
     ['Dumbbell Incline Bench Press', D, W, 2], ['Dumbbell Fly', D, W, 2], ['Dumbbell Incline Fly', D, W, 2], ['Dumbbell Squeeze Press', D, W, 2],
-    ['Smith Machine Incline Bench Press', S, W, 1], ['Smith Machine Bench Press', S, W, 1], ['Push Up', B, BW, 1], ['Incline Push Up', B, BW, 1],
+    ['Smith Machine Incline Bench Press', S, W, 1], ['Smith Machine Bench Press', S, W, 1], ['Barbell Incline Bench Press', S, W, 1], ['Barbell Bench Press', S, W, 1], ['Push Up', B, BW, 1], ['Incline Push Up', B, BW, 1],
     ['Band Chest Press', B, BW, 1], ['Band Push Up', B, BW, 1],
     // Back
     ['Lat Pulldown', C, W, 1], ['Wide Grip Lat Pulldown', C, W, 1], ['Close Grip Lat Pulldown', C, W, 1], ['Single Arm Lat Pulldown', C, W, 1],
