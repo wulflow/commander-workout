@@ -28,6 +28,10 @@
       { op: 'append', sheet: 'Exercises', unless: [['Exercise', '=', 'Weighted Dip']], rows: [{ Exercise: 'Weighted Dip', Type: 'Weighted', 'Load factor': 1, Equipment: 'Plates (total)', 'Increment (kg)': 2.5, Settings: '', 'Rest (s)': '' }] },
       { op: 'update', sheet: 'Log', where: [['Exercise', '=', 'Tricep Dip Machine'], ['Date', '=', '2026-12-28']], set: { Exercise: 'Weighted Dip', 'Weight (kg)': 9.3 } }
     ] }
+    ,
+    { id: '2026-12-31-longer-rests', ops: ['Chest Press Machine', 'Narrow Grip Lat Pulldown', 'Chest Supported Wide Grip Row Machine', 'Shoulder Press Machine']
+      // 2 minutes rest on the heavy compound moves, so sets 2 and 3 keep up with set 1.
+      .map(ex => ({ op: 'update', sheet: 'Exercises', where: [['Exercise', '=', ex]], set: { 'Rest (s)': 120 } })) }
   ];
   // Logged sets to take out of the Log tab once, by Set ID (sent like a set you delete in the app).
   root.SET_REMOVALS = [
